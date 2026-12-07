@@ -1,0 +1,252 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090a12">
+<title>Sleepy</title>
+<link rel="manifest" href="manifest.json">
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;background:#090a12;color:#f1f1fa;
+  font-family:system-ui,sans-serif;min-height:100vh;
+  padding:28px 18px;
+}
+.container{max-width:440px;margin:auto}
+header{
+  display:flex;justify-content:space-between;
+  align-items:center;margin-bottom:35px;
+}
+.logo{font-size:25px;font-weight:800;letter-spacing:1px}
+.logo span{color:#9c8cff}
+.tag{
+  color:#a99cff;background:#211c3c;padding:7px 12px;
+  border-radius:20px;font-size:12px
+}
+h2{font-size:18px;font-weight:500;color:#aaa9bd}
+.main{
+  background:linear-gradient(145deg,#19172b,#10111e);
+  border:1px solid #29283e;border-radius:25px;
+  padding:28px 20px;text-align:center;margin-bottom:22px;
+}
+.moon{font-size:45px;margin:10px}
+.status{color:#aaa6c8;font-size:14px}
+.time{
+  font-size:clamp(36px,10vw,52px);font-weight:700;
+  letter-spacing:2px;margin:17px 0;
+  font-variant-numeric:tabular-nums
+}
+.sub{color:#77788f;font-size:12px}
+button{
+  border:none;border-radius:15px;padding:15px;width:100%;
+  font-size:15px;font-weight:700;cursor:pointer;margin-top:14px
+}
+.sleep-btn{background:#8571ed;color:white}
+.wake-btn{background:#253c58;color:#a9d9ff}
+.utility-btn{background:#211f35;color:#c9c0ff}
+.section-title{font-size:17px;margin:28px 0 13px}
+.history{
+  background:#141521;border:1px solid #252638;
+  border-radius:17px;padding:16px
+}
+.record{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:13px 0;border-bottom:1px solid #292a3a;gap:10px
+}
+.record:last-child{border:none}
+.record-date{font-size:13px;color:#aaaabd}
+.record-time{font-weight:700;color:#b4a6ff;white-space:nowrap}
+.empty{color:#77788f;text-align:center;padding:20px 0;font-size:13px}
+.footer{text-align:center;color:#55566b;font-size:11px;margin:35px 0 10px}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <div class="logo">☾ Sleep<span>y</span></div>
+  <div class="tag">SLEEP TRACKER</div>
+</header>
+
+<h2>おやすみなさい。</h2>
+
+<div class="main">
+  <div class="moon" id="moon">🌙</div>
+  <div class="status" id="status">現在、計測していません</div>
+  <div class="time" id="timer">00:00:00</div>
+  <div class="sub" id="startInfo">ゆっくり休んでね。</div>
+
+  <button class="sleep-btn" id="sleepBtn">🌙 おやすみ</button>
+  <button class="wake-btn" id="wakeBtn" hidden>☀️ おはよう</button>
+</div>
+
+<div class="section-title">📖 睡眠履歴</div>
+<div class="history" id="history">
+  <div class="empty">まだ記録がありません。</div>
+</div>
+
+<div class="section-title">💾 データ管理</div>
+<button class="utility-btn" id="exportBtn">記録をバックアップ</button>
+<button class="utility-btn" id="importBtn">バックアップを復元</button>
+<input type="file" id="importFile" accept=".json,application/json">
+
+<div class="footer">Sleepy - Your quiet sleep tracker</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// 元の保存キーを維持
+let start = Number(localStorage.getItem("sleepStart")) || null;
+let records = JSON.parse(localStorage.getItem("sleepRecords") || "[]");
+let interval = null;
+
+function format(ms){
+  const sec=Math.floor(ms/1000);
+  const h=Math.floor(sec/3600);
+  const m=Math.floor((sec%3600)/60);
+  const s=sec%60;
+  return [h,m,s].map(v=>String(v).padStart(2,"0")).join(":");
+}
+
+function update(){
+  if(!start)return;
+  $("timer").textContent=format(Date.now()-start);
+}
+
+function render(){
+  const sleeping=!!start;
+  $("sleepBtn").hidden=sleeping;
+  $("wakeBtn").hidden=!sleeping;
+  $("status").textContent=sleeping
+    ?"現在、睡眠を計測中..."
+    :"現在、計測していません";
+  $("moon").textContent=sleeping?"🌙":"☾";
+  $("startInfo").textContent=sleeping
+    ?"開始："+new Date(start).toLocaleString("ja-JP")
+    :"ゆっくり休んでね。";
+
+  if(sleeping){
+    update();
+    if(!interval)interval=setInterval(update,1000);
+  }else{
+    clearInterval(interval);
+    interval=null;
+    $("timer").textContent="00:00:00";
+  }
+  renderHistory();
+}
+
+function sleep(){
+  if(start)return;
+  start=Date.now();
+  localStorage.setItem("sleepStart",start);
+  render();
+}
+
+function wake(){
+  if(!start)return;
+  const end=Date.now();
+
+  records.unshift({
+    start,
+    end,
+    duration:end-start
+  });
+
+  records=records.slice(0,50);
+  localStorage.setItem("sleepRecords",JSON.stringify(records));
+  localStorage.removeItem("sleepStart");
+  start=null;
+  render();
+}
+
+function renderHistory(){
+  const area=$("history");
+  if(records.length===0){
+    area.innerHTML='<div class="empty">まだ記録がありません。</div>';
+    return;
+  }
+
+  area.innerHTML=records.map(r=>{
+    const date=new Date(r.start);
+    const dateText=date.getFullYear()+"/"+
+      (date.getMonth()+1)+"/"+date.getDate();
+
+    return `<div class="record">
+      <div class="record-date">${dateText}</div>
+      <div class="record-time">${format(r.duration)}</div>
+    </div>`;
+  }).join("");
+}
+
+// バックアップ
+$("exportBtn").addEventListener("click",()=>{
+  const backup={
+    sleepStart:start,
+    sleepRecords:records,
+    version:1
+  };
+  const blob=new Blob(
+    [JSON.stringify(backup,null,2)],
+    {type:"application/json"}
+  );
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="sleepy-backup.json";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+// 復元
+$("importBtn").addEventListener("click",()=>{
+  $("importFile").click();
+});
+
+$("importFile").addEventListener("change",async e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+
+  try{
+    const data=JSON.parse(await file.text());
+    if(!Array.isArray(data.sleepRecords)){
+      throw new Error("invalid");
+    }
+
+    if(!confirm("現在の睡眠記録をバックアップの内容で置き換えますか？"))return;
+
+    records=data.sleepRecords;
+    start=Number(data.sleepStart)||null;
+
+    localStorage.setItem("sleepRecords",JSON.stringify(records));
+    if(start)localStorage.setItem("sleepStart",start);
+    else localStorage.removeItem("sleepStart");
+
+    render();
+    alert("バックアップを復元しました！");
+  }catch(err){
+    alert("バックアップファイルを読み込めませんでした。");
+  }finally{
+    e.target.value="";
+  }
+});
+
+$("sleepBtn").addEventListener("click",sleep);
+$("wakeBtn").addEventListener("click",wake);
+
+render();
+
+// PWA：Service Worker登録
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>{
+    navigator.serviceWorker.register("./service-worker.js")
+      .catch(err=>console.error("SW registration failed",err));
+  });
+}
+</script>
+</body>
+</html>
